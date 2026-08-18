@@ -34,7 +34,7 @@ On Linux or WSL, install bash, jq, zip, unzip, curl, and sha256sum, then run:
 ./scripts/verify-upstream.sh
 ~~~
 
-The installable output is build/singbox-observability-stack-0.1.2.zip.
+The installable output is build/singbox-observability-stack-0.1.3.zip.
 
 ## Install and first login
 
@@ -46,8 +46,10 @@ the installer and stored in this root-only file:
 /data/adb/singbox-observability/grafana-admin-password
 ~~~
 
-The dashboard is provisioned in the sing-box folder. These datasources are
-created automatically:
+On first install, the default dashboard is provisioned in the sing-box folder
+only when the persistent dashboard directory does not already contain JSON
+files. Later starts, repairs, and module upgrades do not overwrite user
+dashboards. These datasources are created automatically:
 
 | Name | UID | URL |
 |------|-----|-----|
@@ -56,6 +58,27 @@ created automatically:
 
 Infinity sends the sing-box Bearer token from Grafana's backend. The token is
 stored in Grafana secure datasource configuration, not in the dashboard JSON.
+
+## Dashboard customization
+
+Grafana stores its database under the persistent state directory, so dashboards
+imported in the web UI and edits saved in the web UI survive module restarts,
+device reboots, repairs, and upgrades. Use **Dashboards > New > Import** to
+upload a dashboard JSON file. Select `sing-box Prometheus` and `sing-box
+Infinity` when Grafana asks for datasource mappings.
+
+Root users can also copy JSON files to:
+
+~~~text
+/data/adb/singbox-observability/dashboards
+~~~
+
+Grafana scans that directory every 30 seconds. A file placed there remains the
+authoritative source for its provisioned dashboard; replacing the file updates
+the dashboard. File-provisioned dashboards can also be edited in the web UI.
+To make one fully UI-managed, remove its JSON file after Grafana has loaded it;
+the dashboard remains in Grafana's persistent database. Avoid duplicate
+dashboard UIDs across JSON files.
 
 ## Configuration
 

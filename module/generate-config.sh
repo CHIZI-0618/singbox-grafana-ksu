@@ -107,7 +107,7 @@ providers:
     orgId: 1
     folder: sing-box
     type: file
-    disableDeletion: false
+    disableDeletion: true
     allowUiUpdates: true
     updateIntervalSeconds: 30
     options:
@@ -116,6 +116,30 @@ providers:
 EOF
 chmod 0600 "$tmp" && mv "$tmp" "$PROVISIONING_DIR/dashboards/singbox.yaml" || exit 1
 
-cp "$MODDIR/assets/dashboards/sing-box-observability.json" "$GRAFANA_DASHBOARD_DIR/sing-box-observability.json" || exit 1
-chmod 0600 "$GRAFANA_DASHBOARD_DIR/sing-box-observability.json"
+seed_marker="$STATE_DIR/.default-dashboard-seeded"
+dashboard_found=false
+for dashboard_file in "$GRAFANA_DASHBOARD_DIR"/*.json; do
+  [ ! -L "$dashboard_file" ] || {
+    echo "Refusing symbolic link in dashboard directory: $dashboard_file" >&2
+    exit 1
+  }
+  [ -e "$dashboard_file" ] || continue
+  [ -f "$dashboard_file" ] || {
+    echo "Refusing non-file dashboard path: $dashboard_file" >&2
+    exit 1
+  }
+  dashboard_found=true
+done
+
+if [ ! -e "$seed_marker" ]; then
+  if [ "$dashboard_found" = false ]; then
+    cp "$MODDIR/assets/dashboards/sing-box-observability.json" \
+      "$GRAFANA_DASHBOARD_DIR/sing-box-observability.json" || exit 1
+    chmod 0600 "$GRAFANA_DASHBOARD_DIR/sing-box-observability.json"
+  fi
+
+  tmp="$STATE_DIR/.default-dashboard-seeded.$$"
+  printf '%s\n' 'Default dashboard seed completed; user dashboards are authoritative.' > "$tmp" || exit 1
+  chmod 0600 "$tmp" && mv "$tmp" "$seed_marker" || exit 1
+fi
 echo "- Generated Grafana and Prometheus provisioning"
