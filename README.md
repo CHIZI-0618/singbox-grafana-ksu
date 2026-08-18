@@ -1,0 +1,106 @@
+# sing-box Observability Stack for KernelSU
+
+This standalone ARM64 KernelSU module installs and runs:
+
+- Grafana 13.2.0 on 127.0.0.1:3000;
+- Prometheus 3.14.0 on 127.0.0.1:9091;
+- the Grafana-signed Infinity datasource plugin 4.0.0;
+- the sing-box dashboard and two automatically provisioned datasources.
+
+All upstream archives are downloaded during module installation and verified
+against the pinned SHA-256 values in module/core.conf before extraction.
+Persistent state lives in /data/adb/singbox-observability.
+
+## Requirements
+
+- KernelSU and an ARM64 Android device;
+- network access during the first installation;
+- at least 1.5 GB free space while installing;
+- sing-box observability on 127.0.0.1:9090;
+- the sing-box API secret, initially configured as singbox.
+
+Grafana is about 406 MiB compressed, Prometheus about 94 MiB, and Infinity about
+15 MiB. Temporary archives are removed after installation.
+
+## Build
+
+On Linux or WSL, install bash, jq, zip, unzip, curl, and sha256sum, then run:
+
+~~~sh
+./scripts/build.sh
+./scripts/validate.sh
+./scripts/verify-upstream.sh
+~~~
+
+The installable output is build/singbox-observability-stack-0.1.0.zip.
+
+## Install and first login
+
+Install the ZIP from KernelSU Manager and reboot. Grafana becomes available at
+http://127.0.0.1:3000. The username is admin. A random password is printed by
+the installer and stored in this root-only file:
+
+~~~text
+/data/adb/singbox-observability/grafana-admin-password
+~~~
+
+The dashboard is provisioned in the sing-box folder. These datasources are
+created automatically:
+
+| Name | UID | URL |
+|------|-----|-----|
+| sing-box Prometheus | singbox-prometheus | http://127.0.0.1:9091 |
+| sing-box Infinity | singbox-infinity | http://127.0.0.1:9090/observability/v1 |
+
+Infinity sends the sing-box Bearer token from Grafana's backend. The token is
+stored in Grafana secure datasource configuration, not in the dashboard JSON.
+
+## Configuration
+
+Edit /data/adb/singbox-observability/settings.conf as root, then use the module
+Action button with restart or reboot.
+
+~~~ini
+GRAFANA_PORT=3000
+PROMETHEUS_PORT=9091
+SINGBOX_API_URL=http://127.0.0.1:9090/observability/v1
+SINGBOX_API_SECRET=singbox
+SINGBOX_PROMETHEUS_TARGET=127.0.0.1:9090
+SINGBOX_METRICS_PATH=/observability/v1/metrics
+PROMETHEUS_SCRAPE_INTERVAL=15s
+PROMETHEUS_RETENTION_TIME=30d
+PROMETHEUS_RETENTION_SIZE=512MB
+MIN_FREE_SPACE_MB=1536
+MAX_LOG_SIZE_MB=10
+~~~
+
+Prometheus scrapes 127.0.0.1:9090/observability/v1/metrics with the configured
+Bearer token. It has both the 30-day retention limit and the 512 MB size limit;
+whichever is reached first limits storage.
+
+Do not expose Grafana or Prometheus on 0.0.0.0 without a separate TLS and
+authentication design.
+
+## Diagnostics
+
+The Action script supports status, restart, stop, install, and repair. It checks
+Prometheus /-/ready, Grafana /api/health, and the authenticated sing-box /status
+endpoint.
+
+Logs:
+
+~~~text
+/data/adb/singbox-observability/logs/install.log
+/data/adb/singbox-observability/logs/prometheus.log
+/data/adb/singbox-observability/logs/grafana.log
+~~~
+
+Uninstall removes downloaded runtimes but intentionally preserves settings,
+credentials, the Grafana database, dashboards, and Prometheus history.
+
+## License and upstream components
+
+The module source and bundled dashboard use the repository `LICENSE`, inherited
+from sing-box. Grafana, Prometheus, and Infinity are not redistributed in the
+source tree or build ZIP; the module downloads their official release packages,
+which remain subject to their respective upstream licenses and notices.

@@ -1,0 +1,5 @@
+/build/
+/module/assets/dashboards/sing-box-observability.json
+*.zip
+*.tar.gz
+*.log
