@@ -17,7 +17,7 @@ tmp="$STATE_DIR/.grafana.ini.$$"
 cat > "$tmp" <<EOF
 [server]
 protocol = http
-http_addr = 127.0.0.1
+http_addr = $GRAFANA_LISTEN_ADDR
 http_port = $GRAFANA_PORT
 domain = localhost
 enforce_domain = false
@@ -39,6 +39,11 @@ allow_sign_up = false
 reporting_enabled = false
 check_for_updates = false
 check_for_plugin_updates = false
+
+[plugins]
+plugin_admin_enabled = false
+preinstall_disabled = true
+preinstall_auto_update = false
 
 [log]
 mode = console

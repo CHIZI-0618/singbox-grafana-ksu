@@ -7,11 +7,16 @@ MODDIR=${0%/*}
 ensure_state || exit 1
 echo "sing-box Observability Stack"
 echo "State: $STATE_DIR"
-echo "Grafana: http://127.0.0.1:$GRAFANA_PORT"
+echo "Grafana local: http://127.0.0.1:$GRAFANA_PORT"
+echo "Grafana listen: $GRAFANA_LISTEN_ADDR:$GRAFANA_PORT"
 echo "Prometheus: http://127.0.0.1:$PROMETHEUS_PORT"
 echo "Admin password file: $ADMIN_PASSWORD_FILE"
 
 case "$1" in
+  start)
+    "$MODDIR/generate-config.sh"
+    "$MODDIR/start-services.sh"
+    ;;
   stop)
     "$MODDIR/stop-services.sh"
     ;;
@@ -33,7 +38,7 @@ case "$1" in
     "$MODDIR/start-services.sh"
     ;;
   *)
-    echo "Usage: action.sh [status|restart|stop|install|repair]"
+    echo "Usage: action.sh [status|start|restart|stop|install|repair]"
     exit 2
     ;;
 esac

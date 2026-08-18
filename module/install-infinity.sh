@@ -9,7 +9,7 @@ TEMP_DIR="$STATE_DIR/.infinity-install-$INFINITY_VERSION-$$"
 ARCHIVE_PATH="$TEMP_DIR/$INFINITY_ARCHIVE"
 EXTRACT_DIR="$TEMP_DIR/extract"
 
-cleanup() { rm -rf "$TEMP_DIR"; }
+cleanup() { safe_remove_tree "$TEMP_DIR" || true; }
 trap cleanup EXIT HUP INT TERM
 
 plugin_ready() {
@@ -51,7 +51,7 @@ grep -Fq 'signatureType": "grafana' "$SOURCE_DIR/MANIFEST.txt" || {
   echo "! Infinity archive is missing a Grafana signature" >&2
   exit 1
 }
-rm -rf "$TARGET_DIR"
+safe_remove_tree "$TARGET_DIR"
 mv "$SOURCE_DIR" "$TARGET_DIR" || exit 1
 chmod 0700 "$TARGET_DIR"
 chmod 0755 "$TARGET_DIR/gpx_infinity_linux_arm64"

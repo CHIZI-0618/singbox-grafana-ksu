@@ -11,7 +11,7 @@ TEMP_DIR="$STATE_DIR/.grafana-install-$GRAFANA_VERSION-$$"
 ARCHIVE_PATH="$TEMP_DIR/$GRAFANA_ARCHIVE"
 EXTRACT_DIR="$TEMP_DIR/extract"
 
-cleanup() { rm -rf "$TEMP_DIR"; }
+cleanup() { safe_remove_tree "$TEMP_DIR" || true; }
 trap cleanup EXIT HUP INT TERM
 
 core_ready() {
@@ -53,8 +53,7 @@ run_busybox tar -xzf "$ARCHIVE_PATH" -C "$EXTRACT_DIR" \
   exit 1
 }
 
-rm -rf "$TARGET_DIR"
-mkdir -p "$RUNTIME_DIR"
+safe_remove_tree "$TARGET_DIR"
 mv "$EXTRACT_DIR/$GRAFANA_ARCHIVE_ROOT" "$TARGET_DIR" || exit 1
 printf '%s\n' "$GRAFANA_SHA256" > "$MARKER"
 chmod 0700 "$TARGET_DIR"

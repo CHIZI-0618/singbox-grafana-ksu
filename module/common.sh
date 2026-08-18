@@ -6,8 +6,10 @@ MODDIR=${0%/*}
 STATE_DIR=/data/adb/singbox-observability
 SETTINGS_FILE="$STATE_DIR/settings.conf"
 RUNTIME_DIR="$STATE_DIR/runtime"
-GRAFANA_HOME_DIR="$RUNTIME_DIR/grafana/$GRAFANA_VERSION"
-PROMETHEUS_HOME_DIR="$RUNTIME_DIR/prometheus/$PROMETHEUS_VERSION"
+GRAFANA_RUNTIME_DIR="$RUNTIME_DIR/grafana"
+PROMETHEUS_RUNTIME_DIR="$RUNTIME_DIR/prometheus"
+GRAFANA_HOME_DIR="$GRAFANA_RUNTIME_DIR/$GRAFANA_VERSION"
+PROMETHEUS_HOME_DIR="$PROMETHEUS_RUNTIME_DIR/$PROMETHEUS_VERSION"
 GRAFANA_BIN="$GRAFANA_HOME_DIR/bin/grafana"
 PROMETHEUS_BIN="$PROMETHEUS_HOME_DIR/prometheus"
 PROMTOOL_BIN="$PROMETHEUS_HOME_DIR/promtool"
@@ -54,6 +56,7 @@ setting() {
 
 load_settings() {
   GRAFANA_PORT=$(setting GRAFANA_PORT 3000)
+  GRAFANA_LISTEN_ADDR=$(setting GRAFANA_LISTEN_ADDR 127.0.0.1)
   PROMETHEUS_PORT=$(setting PROMETHEUS_PORT 9091)
   SINGBOX_API_URL=$(setting SINGBOX_API_URL http://127.0.0.1:9090/observability/v1)
   SINGBOX_API_SECRET=$(setting SINGBOX_API_SECRET singbox)
@@ -73,7 +76,61 @@ is_uint() {
   esac
 }
 
+is_safe_path_component() {
+  case "$1" in
+    ''|.|..|*[!A-Za-z0-9._-]*) return 1 ;;
+    *) return 0 ;;
+  esac
+}
+
+state_path_is_safe() {
+  target=$1
+  [ -n "$target" ] || { fail "Refusing empty state path"; return 1; }
+  case "$target" in
+    "$STATE_DIR"/*) ;;
+    *) fail "Refusing path outside $STATE_DIR: $target"; return 1 ;;
+  esac
+
+  leaf=${target##*/}
+  case "$leaf" in
+    ''|.|..) fail "Refusing unsafe state path: $target"; return 1 ;;
+  esac
+
+  parent=${target%/*}
+  [ -d "$STATE_DIR" ] && [ ! -L "$STATE_DIR" ] || {
+    fail "State directory is missing or is a symbolic link: $STATE_DIR"
+    return 1
+  }
+  state_real=$(CDPATH= cd -P "$STATE_DIR" 2>/dev/null && pwd -P) || return 1
+  parent_real=$(CDPATH= cd -P "$parent" 2>/dev/null && pwd -P) || {
+    fail "Cannot verify state path parent: $parent"
+    return 1
+  }
+  case "$parent_real" in
+    "$state_real"|"$state_real"/*) return 0 ;;
+    *) fail "Refusing path through a link outside $STATE_DIR: $target"; return 1 ;;
+  esac
+}
+
+safe_remove_file() {
+  target=$1
+  state_path_is_safe "$target" || return 1
+  rm -f "$target"
+}
+
+safe_remove_tree() {
+  target=$1
+  state_path_is_safe "$target" || return 1
+  rm -rf "$target"
+}
+
 validate_settings() {
+  is_safe_path_component "$GRAFANA_VERSION" || return 1
+  is_safe_path_component "$PROMETHEUS_VERSION" || return 1
+  is_safe_path_component "$GRAFANA_PROMETHEUS_PLUGIN_VERSION" || return 1
+  is_safe_path_component "$GRAFANA_PROMETHEUS_PLUGIN_ID" || return 1
+  is_safe_path_component "$INFINITY_VERSION" || return 1
+  is_safe_path_component "$INFINITY_PLUGIN_ID" || return 1
   is_uint "$GRAFANA_PORT" || return 1
   is_uint "$PROMETHEUS_PORT" || return 1
   is_uint "$MIN_FREE_SPACE_MB" || return 1
@@ -81,6 +138,10 @@ validate_settings() {
   [ "$GRAFANA_PORT" -ge 1 ] && [ "$GRAFANA_PORT" -le 65535 ] || return 1
   [ "$PROMETHEUS_PORT" -ge 1 ] && [ "$PROMETHEUS_PORT" -le 65535 ] || return 1
   [ "$GRAFANA_PORT" != "$PROMETHEUS_PORT" ] || return 1
+  case "$GRAFANA_LISTEN_ADDR" in
+    127.0.0.1|0.0.0.0) ;;
+    *) return 1 ;;
+  esac
   [ -n "$SINGBOX_API_SECRET" ] || return 1
   printf '%s' "$SINGBOX_API_URL" | grep -Eq '^https?://[^[:space:]]+$' || return 1
   printf '%s' "$SINGBOX_PROMETHEUS_TARGET" | grep -Eq '^[^[:space:]]+:[0-9]+$' || return 1
@@ -93,10 +154,23 @@ validate_settings() {
 
 ensure_state() {
   umask 077
-  mkdir -p "$STATE_DIR" "$RUNTIME_DIR" "$PLUGIN_DIR" "$GRAFANA_DATA" \
+  for directory in "$STATE_DIR" "$RUNTIME_DIR" "$GRAFANA_RUNTIME_DIR" \
+    "$PROMETHEUS_RUNTIME_DIR" "$PLUGIN_DIR" "$GRAFANA_DATA" \
+    "$PROMETHEUS_DATA" "$GRAFANA_DASHBOARD_DIR" "$PROVISIONING_DIR" \
+    "$PROVISIONING_DIR/dashboards" "$PROVISIONING_DIR/datasources" \
+    "$PROVISIONING_DIR/plugins" "$LOG_DIR"; do
+    [ ! -L "$directory" ] || {
+      fail "Refusing symbolic link in managed directory layout: $directory"
+      return 1
+    }
+  done
+  mkdir -p "$STATE_DIR" "$RUNTIME_DIR" "$GRAFANA_RUNTIME_DIR" \
+    "$PROMETHEUS_RUNTIME_DIR" "$PLUGIN_DIR" "$GRAFANA_DATA" \
     "$PROMETHEUS_DATA" "$GRAFANA_DASHBOARD_DIR" "$PROVISIONING_DIR/dashboards" \
     "$PROVISIONING_DIR/datasources" "$PROVISIONING_DIR/plugins" "$LOG_DIR" || return 1
-  chmod 0700 "$STATE_DIR" "$RUNTIME_DIR" "$PLUGIN_DIR" "$GRAFANA_DATA" "$PROMETHEUS_DATA" "$LOG_DIR"
+  chmod 0700 "$STATE_DIR" "$RUNTIME_DIR" "$GRAFANA_RUNTIME_DIR" \
+    "$PROMETHEUS_RUNTIME_DIR" "$PLUGIN_DIR" "$GRAFANA_DATA" \
+    "$PROMETHEUS_DATA" "$LOG_DIR"
 
   if [ ! -f "$SETTINGS_FILE" ]; then
     cp "$MODDIR/config/default-settings.conf" "$SETTINGS_FILE" || return 1
@@ -134,20 +208,20 @@ free_space_ok() {
 download_file() {
   url=$1
   output=$2
-  rm -f "$output"
+  safe_remove_file "$output" || return 1
   if command -v curl >/dev/null 2>&1 && curl -fL --retry 3 --connect-timeout 15 -o "$output" "$url"; then
     return 0
   fi
-  rm -f "$output"
+  safe_remove_file "$output" || return 1
   if run_busybox wget -O "$output" "$url"; then
     return 0
   fi
-  rm -f "$output"
+  safe_remove_file "$output" || return 1
   echo "- Retrying with certificate validation disabled; SHA-256 remains mandatory"
   if run_busybox wget --no-check-certificate -O "$output" "$url"; then
     return 0
   fi
-  rm -f "$output"
+  safe_remove_file "$output" || return 1
   return 1
 }
 
@@ -187,7 +261,7 @@ rotate_log() {
   is_uint "$size" || return 0
   limit=$((MAX_LOG_SIZE_MB * 1024 * 1024))
   if [ "$size" -gt "$limit" ]; then
-    rm -f "$file.1"
+    safe_remove_file "$file.1" || return 1
     mv "$file" "$file.1"
   fi
 }
@@ -201,7 +275,7 @@ create_ca_bundle() {
     fi
   done
   if [ ! -s "$CA_BUNDLE" ]; then
-    rm -f "$CA_BUNDLE"
+    safe_remove_file "$CA_BUNDLE" || return 1
   fi
   chmod 0600 "$CA_BUNDLE" 2>/dev/null || true
 }
@@ -228,7 +302,7 @@ pid_running() {
 stop_pid() {
   file=$1
   expected=$2
-  pid=$(read_pid "$file") || { rm -f "$file"; return 0; }
+  pid=$(read_pid "$file") || { safe_remove_file "$file"; return 0; }
   if pid_running "$file" "$expected"; then
     kill "$pid" 2>/dev/null || true
     count=0
@@ -238,7 +312,7 @@ stop_pid() {
     done
     kill -9 "$pid" 2>/dev/null || true
   fi
-  rm -f "$file"
+  safe_remove_file "$file"
 }
 
 http_ok() {

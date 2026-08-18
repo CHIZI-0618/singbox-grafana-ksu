@@ -56,10 +56,57 @@ PY
 
 grep -Fq 'http_addr = 127.0.0.1' "$STATE/grafana.ini"
 grep -Fq 'http_port = 3000' "$STATE/grafana.ini"
+grep -Fq 'plugin_admin_enabled = false' "$STATE/grafana.ini"
+grep -Fq 'preinstall_disabled = true' "$STATE/grafana.ini"
+grep -Fq 'preinstall_auto_update = false' "$STATE/grafana.ini"
 test "$(stat -c '%a' "$STATE/grafana.ini")" = 600
 test "$(stat -c '%a' "$STATE/prometheus.yml")" = 600
 test "$(stat -c '%a' "$STATE/provisioning/datasources/singbox.yaml")" = 600
 jq -e '([.. | strings | select(contains("${DS_"))] | length) == 0' \
   "$STATE/dashboards/sing-box-observability.json" >/dev/null
+
+sed -i 's/^GRAFANA_LISTEN_ADDR=.*/GRAFANA_LISTEN_ADDR=0.0.0.0/' "$STATE/settings.conf"
+/bin/sh "$RUNTIME/generate-config.sh" >/dev/null
+grep -Fq 'http_addr = 0.0.0.0' "$STATE/grafana.ini"
+
+sed -i 's/^GRAFANA_LISTEN_ADDR=.*/GRAFANA_LISTEN_ADDR=8.8.8.8/' "$STATE/settings.conf"
+if /bin/sh "$RUNTIME/generate-config.sh" >/dev/null 2>&1; then
+  echo "Unsafe Grafana listen address was not rejected" >&2
+  exit 1
+fi
+sed -i 's/^GRAFANA_LISTEN_ADDR=.*/GRAFANA_LISTEN_ADDR=0.0.0.0/' "$STATE/settings.conf"
+
+mkdir -p "$STATE/runtime/remove-me" "$TEST_ROOT/outside"
+touch "$TEST_ROOT/outside/sentinel"
+/bin/sh -c '. "${0%/*}/common.sh"; safe_remove_tree "$1"' \
+  "$RUNTIME/path-safety-driver.sh" "$STATE/runtime/remove-me"
+test ! -e "$STATE/runtime/remove-me"
+
+if /bin/sh -c '. "${0%/*}/common.sh"; load_settings; unset GRAFANA_VERSION; validate_settings' \
+  "$RUNTIME/path-safety-driver.sh" 2>/dev/null; then
+  echo "Undefined runtime version was not rejected" >&2
+  exit 1
+fi
+
+if /bin/sh -c '. "${0%/*}/common.sh"; safe_remove_tree "$1"' \
+  "$RUNTIME/path-safety-driver.sh" "" 2>/dev/null; then
+  echo "Empty recursive-delete path was not rejected" >&2
+  exit 1
+fi
+
+ln -s "$TEST_ROOT/outside" "$STATE/runtime/linked-outside"
+if /bin/sh -c '. "${0%/*}/common.sh"; safe_remove_tree "$1"' \
+  "$RUNTIME/path-safety-driver.sh" "$STATE/runtime/linked-outside/sentinel" \
+  2>/dev/null; then
+  echo "Symbolic-link path escape was not rejected" >&2
+  exit 1
+fi
+test -f "$TEST_ROOT/outside/sentinel"
+
+if /bin/sh -c '. "${0%/*}/common.sh"; safe_remove_tree "$1"' \
+  "$RUNTIME/path-safety-driver.sh" "$STATE/runtime/../.." 2>/dev/null; then
+  echo "Parent-directory recursive-delete path was not rejected" >&2
+  exit 1
+fi
 
 echo "Configuration generation test passed"

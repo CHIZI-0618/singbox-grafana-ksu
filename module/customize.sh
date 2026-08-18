@@ -13,6 +13,7 @@ chmod 0755 \
   "$MODDIR/install-stack.sh" \
   "$MODDIR/install-grafana.sh" \
   "$MODDIR/install-prometheus.sh" \
+  "$MODDIR/install-grafana-prometheus.sh" \
   "$MODDIR/install-infinity.sh" \
   "$MODDIR/generate-config.sh" \
   "$MODDIR/start-services.sh" \
@@ -29,5 +30,5 @@ fi
 if ! "$MODDIR/install-stack.sh"; then
   abort "! Verified stack installation failed; retry with the module Action button"
 fi
-ui_print "- Stack cores and signed Infinity plugin installed"
+ui_print "- Stack cores and signed datasource plugins installed"
 ui_print "- Grafana URL: http://127.0.0.1:3000"

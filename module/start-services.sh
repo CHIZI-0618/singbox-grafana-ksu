@@ -7,6 +7,10 @@ MODDIR=${0%/*}
 ensure_state || exit 1
 [ -x "$PROMETHEUS_BIN" ] || { echo "! Prometheus is not installed" >&2; exit 1; }
 [ -x "$GRAFANA_BIN" ] || { echo "! Grafana is not installed" >&2; exit 1; }
+[ -x "$PLUGIN_DIR/$GRAFANA_PROMETHEUS_PLUGIN_ID/gpx_grafana-prometheus-datasource_linux_arm64" ] || {
+  echo "! Grafana Prometheus datasource plugin is not installed" >&2
+  exit 1
+}
 [ -f "$PLUGIN_DIR/$INFINITY_PLUGIN_ID/plugin.json" ] || { echo "! Infinity plugin is not installed" >&2; exit 1; }
 
 create_ca_bundle
@@ -20,7 +24,7 @@ rotate_log "$LOG_DIR/grafana.log"
 rotate_log "$LOG_DIR/install.log"
 
 if ! pid_running "$PROMETHEUS_PID_FILE" "$PROMETHEUS_BIN"; then
-  rm -f "$PROMETHEUS_PID_FILE"
+  safe_remove_file "$PROMETHEUS_PID_FILE"
   "$PROMETHEUS_BIN" \
     --config.file="$PROMETHEUS_CONFIG" \
     --storage.tsdb.path="$PROMETHEUS_DATA" \
@@ -34,7 +38,7 @@ if ! pid_running "$PROMETHEUS_PID_FILE" "$PROMETHEUS_BIN"; then
 fi
 
 if ! pid_running "$GRAFANA_PID_FILE" "$GRAFANA_BIN"; then
-  rm -f "$GRAFANA_PID_FILE"
+  safe_remove_file "$GRAFANA_PID_FILE"
   cd "$GRAFANA_HOME_DIR" || exit 1
   "$GRAFANA_BIN" server \
     --homepath="$GRAFANA_HOME_DIR" \

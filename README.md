@@ -4,6 +4,7 @@ This standalone ARM64 KernelSU module installs and runs:
 
 - Grafana 13.2.0 on 127.0.0.1:3000;
 - Prometheus 3.14.0 on 127.0.0.1:9091;
+- the Grafana-signed Prometheus datasource plugin 13.1.7;
 - the Grafana-signed Infinity datasource plugin 4.0.0;
 - the sing-box dashboard and two automatically provisioned datasources.
 
@@ -19,8 +20,9 @@ Persistent state lives in /data/adb/singbox-observability.
 - sing-box observability on 127.0.0.1:9090;
 - the sing-box API secret, initially configured as singbox.
 
-Grafana is about 406 MiB compressed, Prometheus about 94 MiB, and Infinity about
-15 MiB. Temporary archives are removed after installation.
+Grafana is about 406 MiB compressed, Prometheus about 94 MiB, the Grafana
+Prometheus datasource about 15 MiB, and Infinity about 15 MiB. Temporary
+archives are removed after installation.
 
 ## Build
 
@@ -32,7 +34,7 @@ On Linux or WSL, install bash, jq, zip, unzip, curl, and sha256sum, then run:
 ./scripts/verify-upstream.sh
 ~~~
 
-The installable output is build/singbox-observability-stack-0.1.0.zip.
+The installable output is build/singbox-observability-stack-0.1.2.zip.
 
 ## Install and first login
 
@@ -62,6 +64,7 @@ Action button with restart or reboot.
 
 ~~~ini
 GRAFANA_PORT=3000
+GRAFANA_LISTEN_ADDR=127.0.0.1
 PROMETHEUS_PORT=9091
 SINGBOX_API_URL=http://127.0.0.1:9090/observability/v1
 SINGBOX_API_SECRET=singbox
@@ -73,6 +76,35 @@ PROMETHEUS_RETENTION_SIZE=512MB
 MIN_FREE_SPACE_MB=1536
 MAX_LOG_SIZE_MB=10
 ~~~
+
+## Service control
+
+Run these commands from a root shell. The KernelSU Action button performs the
+same operation as `restart`.
+
+~~~sh
+MODDIR=/data/adb/modules/singbox_observability_stack
+"$MODDIR/action.sh" status
+"$MODDIR/action.sh" start
+"$MODDIR/action.sh" stop
+"$MODDIR/action.sh" restart
+"$MODDIR/action.sh" repair
+~~~
+
+## Trusted LAN access
+
+Grafana remains loopback-only by default. To make only Grafana available on a
+trusted LAN, set the following value in
+`/data/adb/singbox-observability/settings.conf`, then restart the module:
+
+~~~ini
+GRAFANA_LISTEN_ADDR=0.0.0.0
+~~~
+
+Connect to `http://PHONE_LAN_IP:3000`. Prometheus and the sing-box API remain
+loopback-only. Plain HTTP does not protect the Grafana password or session from
+other devices on the LAN, so do not use this setting on public Wi-Fi or create
+a router port-forward. Use TLS or a trusted VPN for access outside the LAN.
 
 Prometheus scrapes 127.0.0.1:9090/observability/v1/metrics with the configured
 Bearer token. It has both the 30-day retention limit and the 512 MB size limit;

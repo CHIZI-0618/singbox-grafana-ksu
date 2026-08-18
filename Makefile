@@ -1,5 +1,7 @@
 .PHONY: build validate verify clean
 
+ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+
 build:
 	./scripts/build.sh
 
@@ -11,4 +13,4 @@ verify:
 	./scripts/verify-upstream.sh
 
 clean:
-	rm -rf -- build
+	rm -rf -- "$(ROOT)/build"

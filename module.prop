@@ -1,6 +1,6 @@
 id=singbox_observability_stack
 name=sing-box Observability Stack
-version=0.1.0
-versionCode=10100
+version=0.1.2
+versionCode=10102
 author=Local build
-description=Grafana, Prometheus, and signed Infinity datasource for sing-box observability on ARM64 KernelSU devices.
+description=Grafana, Prometheus, and signed datasource plugins for sing-box observability on ARM64 KernelSU devices.

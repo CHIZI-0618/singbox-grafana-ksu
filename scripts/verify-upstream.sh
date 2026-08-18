@@ -17,6 +17,16 @@ test "$prometheus_hash" = "$PROMETHEUS_SHA256" || {
   exit 1
 }
 
+grafana_prometheus_plugin_hash=$(
+  curl -fsSL --max-time 30 \
+    "https://grafana.com/api/plugins/$GRAFANA_PROMETHEUS_PLUGIN_ID/versions/$GRAFANA_PROMETHEUS_PLUGIN_VERSION" |
+    jq -r '.packages["linux-arm64"].sha256'
+)
+test "$grafana_prometheus_plugin_hash" = "$GRAFANA_PROMETHEUS_PLUGIN_SHA256" || {
+  echo "Grafana Prometheus datasource upstream hash mismatch" >&2
+  exit 1
+}
+
 infinity_hash=$(curl -fsSL --max-time 30 https://grafana.com/api/plugins/yesoreyeram-infinity-datasource |
   jq -r '.packages["linux-arm64"].sha256')
 test "$infinity_hash" = "$INFINITY_SHA256" || {

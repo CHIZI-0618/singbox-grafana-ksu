@@ -11,7 +11,7 @@ TEMP_DIR="$STATE_DIR/.prometheus-install-$PROMETHEUS_VERSION-$$"
 ARCHIVE_PATH="$TEMP_DIR/$PROMETHEUS_ARCHIVE"
 EXTRACT_DIR="$TEMP_DIR/extract"
 
-cleanup() { rm -rf "$TEMP_DIR"; }
+cleanup() { safe_remove_tree "$TEMP_DIR" || true; }
 trap cleanup EXIT HUP INT TERM
 
 core_ready() {
@@ -39,8 +39,6 @@ echo "- Prometheus SHA-256 verified"
 run_busybox tar -xzf "$ARCHIVE_PATH" -C "$EXTRACT_DIR" \
   "$PROMETHEUS_ARCHIVE_ROOT/prometheus" \
   "$PROMETHEUS_ARCHIVE_ROOT/promtool" \
-  "$PROMETHEUS_ARCHIVE_ROOT/consoles" \
-  "$PROMETHEUS_ARCHIVE_ROOT/console_libraries" \
   "$PROMETHEUS_ARCHIVE_ROOT/LICENSE" \
   "$PROMETHEUS_ARCHIVE_ROOT/NOTICE" || {
     echo "! Prometheus extraction failed" >&2
@@ -52,8 +50,7 @@ run_busybox tar -xzf "$ARCHIVE_PATH" -C "$EXTRACT_DIR" \
   exit 1
 }
 
-rm -rf "$TARGET_DIR"
-mkdir -p "$RUNTIME_DIR"
+safe_remove_tree "$TARGET_DIR"
 mv "$EXTRACT_DIR/$PROMETHEUS_ARCHIVE_ROOT" "$TARGET_DIR" || exit 1
 printf '%s\n' "$PROMETHEUS_SHA256" > "$MARKER"
 chmod 0700 "$TARGET_DIR"
