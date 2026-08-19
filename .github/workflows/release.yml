@@ -1,0 +1,57 @@
+name: Build and publish release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@v4
+
+      - name: Install build and validation dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            curl jq python3-yaml unzip zip
+
+      - name: Verify tag matches module version
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          set -eu
+          version=$(sed -n 's/^version=//p' module.prop)
+          test -n "$version"
+          test "v$version" = "$TAG_NAME"
+
+      - name: Build and validate module
+        run: |
+          set -eu
+          ./scripts/build.sh
+          ./scripts/validate.sh
+          ./scripts/test-config-generation.sh
+          ./scripts/verify-upstream.sh
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          set -eu
+          version=$(sed -n 's/^version=//p' module.prop)
+          archive="build/singbox-observability-stack-$version.zip"
+          sha_file="$archive.sha256"
+          gh release create "$TAG_NAME" "$archive" "$sha_file" \
+            --title "sing-box Observability Stack $version" \
+            --generate-notes

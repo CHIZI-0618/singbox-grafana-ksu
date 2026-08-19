@@ -36,6 +36,22 @@ On Linux or WSL, install bash, jq, zip, unzip, curl, and sha256sum, then run:
 
 The installable output is build/singbox-observability-stack-0.1.3.zip.
 
+## Release from GitHub
+
+The repository workflow builds and publishes a release when a tag matching the
+module version is pushed. Update `module.prop`, commit the change, then create
+and push the matching tag:
+
+~~~sh
+git tag v0.1.3
+git push origin main v0.1.3
+~~~
+
+The workflow requires the tag to equal `v<version>` from `module.prop`. It runs
+all build and validation scripts, verifies pinned upstream hashes, and uploads
+the module ZIP together with its SHA-256 file to the GitHub Release. A failed
+validation prevents a release from being created.
+
 ## Install and first login
 
 Install the ZIP from KernelSU Manager and reboot. Grafana becomes available at
